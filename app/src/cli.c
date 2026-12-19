@@ -53,6 +53,7 @@ enum {
     OPT_RAW_KEY_EVENTS,
     OPT_NO_DOWNSIZE_ON_ERROR,
     OPT_OTG,
+    OPT_OTG_MIRROR,
     OPT_NO_CLEANUP,
     OPT_PRINT_FPS,
     OPT_NO_POWER_ON,
@@ -741,6 +742,20 @@ static const struct sc_option options[] = {
                 "Keyboard and mouse may be disabled separately using"
                 "--keyboard=disabled and --mouse=disabled.\n"
                 "It may only work over USB.\n"
+                "See --keyboard, --mouse and --gamepad.",
+    },
+    {
+        .longopt_id = OPT_OTG_MIRROR,
+        .longopt = "otg-mirror",
+        .text = "Simulate physical keyboard and mouse like --otg, but "
+                "also mirror the screen like in normal mode. All normal "
+                "mirroring options remain available.\n"
+                "On Linux and macOS, input is sent over AOA like in "
+                "--otg mode. On Windows, AOA cannot coexist with adb, "
+                "so UHID is used instead. adb and USB debugging are "
+                "therefore necessary on Windows.\n"
+                "Keyboard and mouse may be disabled separately using "
+                "--keyboard=disabled and --mouse=disabled.\n"
                 "See --keyboard, --mouse and --gamepad.",
     },
     {
@@ -2840,6 +2855,14 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
                 LOGE("OTG mode (--otg) is disabled.");
                 return false;
 #endif
+            case OPT_OTG_MIRROR:
+#ifdef HAVE_USB
+                opts->otg_mirror = true;
+                break;
+#else
+                LOGE("OTG mirror mode (--otg-mirror) is disabled.");
+                return false;
+#endif
             case OPT_V4L2_SINK:
 #ifdef HAVE_V4L2
                 opts->v4l2_device = optarg;
@@ -3060,9 +3083,11 @@ validate_args(struct scrcpy_cli_args *args) {
     }
 
     bool otg = false;
+    bool otg_mirror = false;
     bool v4l2 = false;
 #ifdef HAVE_USB
     otg = opts->otg;
+    otg_mirror = opts->otg_mirror;
 #endif
 #ifdef HAVE_V4L2
     v4l2 = !!opts->v4l2_device;
@@ -3161,6 +3186,44 @@ validate_args(struct scrcpy_cli_args *args) {
     }
 #endif
 
+    if (otg_mirror) {
+        // Like --otg, physical HID input is desired, but mirroring stays
+        // enabled and all normal mirroring options remain valid. AOA
+        // cannot coexist with adb on Windows (a USB device cannot be
+        // opened by two processes there), so UHID is used on Windows.
+#ifdef _WIN32
+        if (opts->keyboard_input_mode == SC_KEYBOARD_INPUT_MODE_AUTO
+         || opts->keyboard_input_mode == SC_KEYBOARD_INPUT_MODE_UHID_OR_AOA
+         || opts->keyboard_input_mode == SC_KEYBOARD_INPUT_MODE_AOA) {
+            opts->keyboard_input_mode = SC_KEYBOARD_INPUT_MODE_UHID;
+        }
+        if (opts->mouse_input_mode == SC_MOUSE_INPUT_MODE_AUTO
+         || opts->mouse_input_mode == SC_MOUSE_INPUT_MODE_UHID_OR_AOA
+         || opts->mouse_input_mode == SC_MOUSE_INPUT_MODE_AOA) {
+            opts->mouse_input_mode = SC_MOUSE_INPUT_MODE_UHID;
+        }
+        if (opts->gamepad_input_mode == SC_GAMEPAD_INPUT_MODE_UHID_OR_AOA
+         || opts->gamepad_input_mode == SC_GAMEPAD_INPUT_MODE_AOA) {
+            opts->gamepad_input_mode = SC_GAMEPAD_INPUT_MODE_UHID;
+        }
+#else
+        if (opts->keyboard_input_mode == SC_KEYBOARD_INPUT_MODE_AUTO
+         || opts->keyboard_input_mode == SC_KEYBOARD_INPUT_MODE_UHID_OR_AOA
+         || opts->keyboard_input_mode == SC_KEYBOARD_INPUT_MODE_UHID) {
+            opts->keyboard_input_mode = SC_KEYBOARD_INPUT_MODE_AOA;
+        }
+        if (opts->mouse_input_mode == SC_MOUSE_INPUT_MODE_AUTO
+         || opts->mouse_input_mode == SC_MOUSE_INPUT_MODE_UHID_OR_AOA
+         || opts->mouse_input_mode == SC_MOUSE_INPUT_MODE_UHID) {
+            opts->mouse_input_mode = SC_MOUSE_INPUT_MODE_AOA;
+        }
+        if (opts->gamepad_input_mode == SC_GAMEPAD_INPUT_MODE_UHID_OR_AOA
+         || opts->gamepad_input_mode == SC_GAMEPAD_INPUT_MODE_UHID) {
+            opts->gamepad_input_mode = SC_GAMEPAD_INPUT_MODE_AOA;
+        }
+#endif
+    }
+
     if (opts->control && opts->video_source == SC_VIDEO_SOURCE_DISPLAY) {
         if (opts->keyboard_input_mode == SC_KEYBOARD_INPUT_MODE_AUTO) {
             opts->keyboard_input_mode = otg ? SC_KEYBOARD_INPUT_MODE_AOA
@@ -3245,7 +3308,7 @@ validate_args(struct scrcpy_cli_args *args) {
                                               : SC_RENDER_FIT_LETTERBOX;
     }
 
-    if (otg) {
+    if (otg && !otg_mirror) {
         if (!opts->control) {
             LOGE("--no-control is not allowed in OTG mode");
             return false;
@@ -3570,7 +3633,7 @@ validate_args(struct scrcpy_cli_args *args) {
         opts->start_fps_counter = false;
     }
 
-    if (otg) {
+    if (otg && !otg_mirror) {
         // OTG mode is compatible with only very few options.
         // Only report obvious errors.
         if (opts->record_filename) {

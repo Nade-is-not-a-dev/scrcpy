@@ -68,3 +68,30 @@ scrcpy --no-video --no-audio --keyboard=aoa --mouse=aoa --gamepad=aoa
 ```
 
 One benefit of UHID is that it also works wirelessly.
+
+## OTG with mirroring (`--otg-mirror`)
+
+Pure OTG mode never mirrors: there is no server on the device and no
+video stream. The `--otg-mirror` flag keeps the physical-HID input
+semantics of OTG mode, but runs the normal mirroring pipeline, so all
+usual options (bitrate, max size/fps, recording, audio…) apply as
+usual:
+
+```bash
+scrcpy --otg-mirror
+scrcpy --otg-mirror --video-bit-rate=16M --max-fps=120
+```
+
+Platform differences:
+
+- On Linux and macOS, keyboard and mouse are sent over AOA (USB),
+  exactly like in `--otg` mode, while mirroring runs over adb.
+- On Windows, AOA cannot coexist with adb (a USB device cannot be
+  opened by two processes), so UHID is used instead: the device still
+  sees a physical keyboard/mouse, but the HID devices are created by
+  the scrcpy server on the device. USB debugging must therefore be
+  enabled on Windows (over USB or Wi-Fi).
+
+Gamepad stays disabled unless explicitly requested with
+`-G`/`--gamepad=aoa` (or `--gamepad=uhid` on Windows). Keyboard and
+mouse may be disabled separately, as in `--otg` mode.

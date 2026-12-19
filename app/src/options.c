@@ -78,6 +78,7 @@ const struct scrcpy_options scrcpy_options_default = {
 #endif
 #ifdef HAVE_USB
     .otg = false,
+    .otg_mirror = false,
 #endif
     .show_touches = false,
     .fullscreen = false,

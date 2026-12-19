@@ -184,6 +184,38 @@ static void test_parse_shortcut_mods(void) {
     assert(!ok);
 }
 
+static void test_otg_mirror(void) {
+#ifdef HAVE_USB
+    struct scrcpy_cli_args args = {
+        .opts = scrcpy_options_default,
+        .help = false,
+        .version = false,
+    };
+
+    char *argv[] = {"scrcpy", "--otg-mirror"};
+
+    bool ok = scrcpy_init_from_argv(&args, ARRAY_LEN(argv), argv);
+    assert(ok);
+
+    const struct scrcpy_options *opts = &args.opts;
+    assert(opts->otg_mirror);
+    assert(!opts->otg);
+    // Mirroring remains enabled, unlike pure --otg mode
+    assert(opts->video);
+    assert(opts->control);
+#ifdef _WIN32
+    // AOA cannot coexist with adb on Windows, so UHID is used instead
+    assert(opts->keyboard_input_mode == SC_KEYBOARD_INPUT_MODE_UHID);
+    assert(opts->mouse_input_mode == SC_MOUSE_INPUT_MODE_UHID);
+#else
+    assert(opts->keyboard_input_mode == SC_KEYBOARD_INPUT_MODE_AOA);
+    assert(opts->mouse_input_mode == SC_MOUSE_INPUT_MODE_AOA);
+#endif
+    // Gamepad stays disabled unless explicitly requested, like in --otg
+    assert(opts->gamepad_input_mode == SC_GAMEPAD_INPUT_MODE_DISABLED);
+#endif
+}
+
 int main(int argc, char *argv[]) {
     (void) argc;
     (void) argv;
@@ -193,6 +225,7 @@ int main(int argc, char *argv[]) {
     test_options();
     test_options2();
     test_list_options();
+    test_otg_mirror();
     test_parse_shortcut_mods();
     return 0;
 }

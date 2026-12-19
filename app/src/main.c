@@ -94,7 +94,8 @@ main_scrcpy(int argc, char *argv[]) {
     }
 
 #ifdef HAVE_USB
-    ret = args.opts.otg ? scrcpy_otg(&args.opts) : scrcpy(&args.opts);
+    ret = (args.opts.otg && !args.opts.otg_mirror)
+          ? scrcpy_otg(&args.opts) : scrcpy(&args.opts);
 #else
     ret = scrcpy(&args.opts);
 #endif
